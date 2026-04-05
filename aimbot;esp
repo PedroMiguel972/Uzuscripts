@@ -1,0 +1,542 @@
+--------------------------------------------------------------------
+-- ADVANCED UZU ESP & AIMBOT V11.0
+-- Created by: PedrO
+-- System: 24 Hour Key System + Tabbed UI + Wall Check
+--------------------------------------------------------------------
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local Workspace = game:GetService("Workspace")
+local HttpService = game:GetService("HttpService")
+
+local LocalPlayer = Players.LocalPlayer
+if not LocalPlayer then
+    Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+    LocalPlayer = Players.LocalPlayer
+end
+
+-- FILE SYSTEM & KEY CONFIG
+local FolderName = "Uzu_V11"
+local KeyFileName = "KeyData.json"
+local CorrectKey = "aimbot1" -- The hardcoded key for the user
+local KeyDuration = 86400 -- 24 Hours in seconds
+
+-- UTILS
+local function GetSafeParent()
+    local success, result = pcall(function() return CoreGui end)
+    if success and result then return result end
+    return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+--------------------------------------------------------------------
+-- KEY SYSTEM LOGIC
+--------------------------------------------------------------------
+local function LoadMainScript()
+    -- !!! MAIN SCRIPT STARTS HERE !!! --
+    print("UZU KEY VERIFIED! LOADING CHEAT...")
+
+    if not game:IsLoaded() then game.Loaded:Wait() end
+    local Camera = Workspace.CurrentCamera
+
+    -- CONFIGURATION
+    local Config = {
+        Enabled = true,
+        Box = true,
+        Tracers = true,
+        Names = true,
+        Health = true,
+        TeamCheck = false,
+        ThemeColor = Color3.fromRGB(0, 255, 0),
+        Aimbot = false,
+        WallCheck = true,
+        AimbotFOV = 150,
+        AimbotSmoothness = 0.1, 
+        AimbotKey = Enum.UserInputType.MouseButton2
+    }
+
+    local ActiveESP = {}
+    local IsAiming = false
+    local RayParams = RaycastParams.new()
+    RayParams.FilterType = Enum.RaycastFilterType.Exclude
+    RayParams.IgnoreWater = true
+
+    -- UI LIBRARY (Visuals & Aimbot Tabs)
+    local ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "UzuESP_UI_v11"
+    ScreenGui.ResetOnSpawn = false
+    ScreenGui.IgnoreGuiInset = true
+    ScreenGui.Parent = GetSafeParent()
+
+    local FOVCircleOutline = Instance.new("UIStroke")
+    local FOVCircle = Instance.new("Frame")
+
+    local function CreateUI()
+        local MainFrame = Instance.new("Frame")
+        MainFrame.Name = "MainFrame"
+        MainFrame.Size = UDim2.new(0, 300, 0, 450)
+        MainFrame.Position = UDim2.new(0.5, -150, 0.5, -225)
+        MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+        MainFrame.BorderSizePixel = 0
+        MainFrame.Active = true
+        MainFrame.Draggable = true
+        MainFrame.Parent = ScreenGui
+        
+        local UICorner = Instance.new("UICorner", MainFrame)
+        UICorner.CornerRadius = UDim.new(0, 10)
+        local UIStroke = Instance.new("UIStroke", MainFrame)
+        UIStroke.Color = Config.ThemeColor
+        UIStroke.Thickness = 1
+        UIStroke.Transparency = 0.6
+
+        -- Header
+        local Header = Instance.new("Frame", MainFrame)
+        Header.Size = UDim2.new(1, 0, 0, 45)
+        Header.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+        Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 10)
+        
+        local HeaderFix = Instance.new("Frame", Header)
+        HeaderFix.Size = UDim2.new(1, 0, 0, 10)
+        HeaderFix.Position = UDim2.new(0, 0, 1, -10)
+        HeaderFix.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+        HeaderFix.BorderSizePixel = 0
+        
+        local Title = Instance.new("TextLabel", Header)
+        Title.Text = "UZU <b>SCRIPTS</b> (by PedrO)"
+        Title.RichText = true
+        Title.Size = UDim2.new(1, -20, 1, 0)
+        Title.Position = UDim2.new(0, 15, 0, 0)
+        Title.BackgroundTransparency = 1
+        Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+        Title.Font = Enum.Font.GothamBlack
+        Title.TextSize = 16
+        Title.TextXAlignment = Enum.TextXAlignment.Left
+
+        -- TABS
+        local TabContainer = Instance.new("Frame", MainFrame)
+        TabContainer.Size = UDim2.new(1, 0, 0, 35)
+        TabContainer.Position = UDim2.new(0, 0, 0, 45)
+        TabContainer.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+        TabContainer.BorderSizePixel = 0
+
+        local PageContainer = Instance.new("Frame", MainFrame)
+        PageContainer.Size = UDim2.new(1, -20, 1, -90)
+        PageContainer.Position = UDim2.new(0, 10, 0, 85)
+        PageContainer.BackgroundTransparency = 1
+
+        local VisualsPage = Instance.new("ScrollingFrame", PageContainer)
+        VisualsPage.Size = UDim2.new(1, 0, 1, 0)
+        VisualsPage.BackgroundTransparency = 1
+        VisualsPage.ScrollBarThickness = 2
+        VisualsPage.BorderSizePixel = 0
+        
+        local AimbotPage = Instance.new("ScrollingFrame", PageContainer)
+        AimbotPage.Size = UDim2.new(1, 0, 1, 0)
+        AimbotPage.BackgroundTransparency = 1
+        AimbotPage.ScrollBarThickness = 2
+        AimbotPage.BorderSizePixel = 0
+        AimbotPage.Visible = false
+
+        local function SetupList(page)
+            local layout = Instance.new("UIListLayout", page)
+            layout.Padding = UDim.new(0, 6)
+            layout.SortOrder = Enum.SortOrder.LayoutOrder
+        end
+        SetupList(VisualsPage)
+        SetupList(AimbotPage)
+
+        -- Tab Logic
+        local function CreateTabBtn(text, active, show, hide)
+            local Btn = Instance.new("TextButton", TabContainer)
+            Btn.Size = UDim2.new(0.5, 0, 1, 0)
+            Btn.Position = active and UDim2.new(0,0,0,0) or UDim2.new(0.5,0,0,0)
+            Btn.BackgroundTransparency = 1
+            Btn.Text = text
+            Btn.Font = Enum.Font.GothamBold
+            Btn.TextSize = 12
+            Btn.TextColor3 = active and Color3.fromRGB(255,255,255) or Color3.fromRGB(100,100,100)
+            local Line = Instance.new("Frame", Btn)
+            Line.Size = UDim2.new(1, 0, 0, 2)
+            Line.Position = UDim2.new(0, 0, 1, -2)
+            Line.BorderSizePixel = 0
+            Line.BackgroundColor3 = active and Config.ThemeColor or Color3.fromRGB(40,40,45)
+
+            Btn.Activated:Connect(function()
+                for _, c in pairs(TabContainer:GetChildren()) do
+                    if c:IsA("TextButton") then
+                        c.TextColor3 = Color3.fromRGB(100,100,100)
+                        c:FindFirstChild("Frame").BackgroundColor3 = Color3.fromRGB(40,40,45)
+                    end
+                end
+                Btn.TextColor3 = Color3.fromRGB(255,255,255)
+                Line.BackgroundColor3 = (text == "AIMBOT") and Color3.fromRGB(220, 50, 50) or Config.ThemeColor
+                show.Visible = true
+                hide.Visible = false
+            end)
+        end
+        CreateTabBtn("VISUALS", true, VisualsPage, AimbotPage)
+        CreateTabBtn("AIMBOT", false, AimbotPage, VisualsPage)
+
+        -- UI Components
+        local function CreateToggle(parent, text, configKey, col)
+            local Btn = Instance.new("TextButton", parent)
+            Btn.Size = UDim2.new(1, 0, 0, 40)
+            Btn.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+            Btn.Text = ""
+            Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 6)
+            local Label = Instance.new("TextLabel", Btn)
+            Label.Text = text
+            Label.Size = UDim2.new(1, -60, 1, 0)
+            Label.Position = UDim2.new(0, 12, 0, 0)
+            Label.BackgroundTransparency = 1
+            Label.TextColor3 = Color3.fromRGB(200, 200, 200)
+            Label.Font = Enum.Font.GothamSemibold
+            Label.TextSize = 13
+            Label.TextXAlignment = Enum.TextXAlignment.Left
+            local Ind = Instance.new("Frame", Btn)
+            Ind.Size = UDim2.new(0, 40, 0, 20)
+            Ind.AnchorPoint = Vector2.new(1, 0.5)
+            Ind.Position = UDim2.new(1, -10, 0.5, 0)
+            local activeCol = col or Config.ThemeColor
+            Ind.BackgroundColor3 = Config[configKey] and activeCol or Color3.fromRGB(60, 60, 65)
+            Instance.new("UICorner", Ind).CornerRadius = UDim.new(1, 0)
+            local Circ = Instance.new("Frame", Ind)
+            Circ.Size = UDim2.new(0, 16, 0, 16)
+            Circ.AnchorPoint = Vector2.new(0, 0.5)
+            Circ.Position = Config[configKey] and UDim2.new(1, -18, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
+            Circ.BackgroundColor3 = Color3.new(1,1,1)
+            Instance.new("UICorner", Circ).CornerRadius = UDim.new(1, 0)
+            Btn.Activated:Connect(function()
+                Config[configKey] = not Config[configKey]
+                local tC = Config[configKey] and activeCol or Color3.fromRGB(60, 60, 65)
+                local tP = Config[configKey] and UDim2.new(1, -18, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
+                TweenService:Create(Ind, TweenInfo.new(0.1), {BackgroundColor3 = tC}):Play()
+                TweenService:Create(Circ, TweenInfo.new(0.1), {Position = tP}):Play()
+            end)
+        end
+
+        local function CreateSlider(parent, text, configKey, min, max, isFloat)
+            local Frame = Instance.new("Frame", parent)
+            Frame.Size = UDim2.new(1, 0, 0, 50)
+            Frame.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+            Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 6)
+            local Label = Instance.new("TextLabel", Frame)
+            Label.Text = text
+            Label.Size = UDim2.new(1, -20, 0, 20)
+            Label.Position = UDim2.new(0, 12, 0, 5)
+            Label.BackgroundTransparency = 1
+            Label.TextColor3 = Color3.fromRGB(180, 180, 180)
+            Label.Font = Enum.Font.GothamMedium
+            Label.TextSize = 12
+            Label.TextXAlignment = Enum.TextXAlignment.Left
+            local ValueLabel = Instance.new("TextLabel", Frame)
+            ValueLabel.Text = tostring(Config[configKey])
+            ValueLabel.Size = UDim2.new(0, 50, 0, 20)
+            ValueLabel.Position = UDim2.new(1, -60, 0, 5)
+            ValueLabel.BackgroundTransparency = 1
+            ValueLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+            ValueLabel.Font = Enum.Font.GothamBold
+            ValueLabel.TextSize = 12
+            ValueLabel.TextXAlignment = Enum.TextXAlignment.Right
+            local SliderBg = Instance.new("Frame", Frame)
+            SliderBg.Size = UDim2.new(1, -24, 0, 4)
+            SliderBg.Position = UDim2.new(0, 12, 0, 35)
+            SliderBg.BackgroundColor3 = Color3.fromRGB(60, 60, 65)
+            Instance.new("UICorner", SliderBg).CornerRadius = UDim.new(1, 0)
+            local Fill = Instance.new("Frame", SliderBg)
+            local p = (Config[configKey] - min) / (max - min)
+            Fill.Size = UDim2.new(p, 0, 1, 0)
+            Fill.BackgroundColor3 = Config.ThemeColor
+            Instance.new("UICorner", Fill).CornerRadius = UDim.new(1, 0)
+            local Knob = Instance.new("TextButton", SliderBg)
+            Knob.Text = ""
+            Knob.Size = UDim2.new(0, 12, 0, 12)
+            Knob.AnchorPoint = Vector2.new(0.5, 0.5)
+            Knob.Position = UDim2.new(p, 0, 0.5, 0)
+            Knob.BackgroundColor3 = Color3.new(1,1,1)
+            Instance.new("UICorner", Knob).CornerRadius = UDim.new(1, 0)
+            local isDragging = false
+            local function Update(input)
+                local pos = input.Position.X
+                local rect = SliderBg.AbsolutePosition.X
+                local width = SliderBg.AbsoluteSize.X
+                local percent = math.clamp((pos - rect) / width, 0, 1)
+                local value = min + (max - min) * percent
+                if not isFloat then value = math.floor(value) else value = math.floor(value * 100) / 100 end
+                Config[configKey] = value
+                ValueLabel.Text = tostring(value)
+                Fill.Size = UDim2.new(percent, 0, 1, 0)
+                Knob.Position = UDim2.new(percent, 0, 0.5, 0)
+            end
+            Knob.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then isDragging = true end end)
+            UserInputService.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then isDragging = false end end)
+            UserInputService.InputChanged:Connect(function(i) if isDragging and i.UserInputType == Enum.UserInputType.MouseMovement then Update(i) end end)
+        end
+
+        CreateToggle(VisualsPage, "Master Enabled", "Enabled")
+        CreateToggle(VisualsPage, "Box ESP", "Box")
+        CreateToggle(VisualsPage, "Tracers", "Tracers")
+        CreateToggle(VisualsPage, "Show Names", "Names")
+        CreateToggle(VisualsPage, "Show Health", "Health")
+        CreateToggle(VisualsPage, "Team Check", "TeamCheck")
+        CreateToggle(AimbotPage, "Enable Aimbot", "Aimbot", Color3.fromRGB(220, 50, 50))
+        CreateToggle(AimbotPage, "Wall Check", "WallCheck", Color3.fromRGB(220, 50, 50))
+        CreateSlider(AimbotPage, "FOV Radius", "AimbotFOV", 50, 600, false)
+        CreateSlider(AimbotPage, "Smoothness", "AimbotSmoothness", 0.05, 1, true)
+
+        local Footer = Instance.new("TextLabel", MainFrame)
+        Footer.Text = "[INSERT] to Toggle Menu"
+        Footer.Size = UDim2.new(1, 0, 0, 20)
+        Footer.Position = UDim2.new(0, 0, 1, -25)
+        Footer.BackgroundTransparency = 1
+        Footer.TextColor3 = Color3.fromRGB(100, 100, 100)
+        Footer.Font = Enum.Font.Gotham
+        Footer.TextSize = 10
+
+        UserInputService.InputBegan:Connect(function(input, gp)
+            if not gp and input.KeyCode == Enum.KeyCode.Insert then MainFrame.Visible = not MainFrame.Visible end
+            if input.UserInputType == Config.AimbotKey then IsAiming = true end
+        end)
+        UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Config.AimbotKey then IsAiming = false end
+        end)
+    end
+
+    local function CreateFOVCircle()
+        FOVCircle.Name = "FOVCircle"
+        FOVCircle.Parent = ScreenGui
+        FOVCircle.BackgroundColor3 = Color3.new(1, 1, 1)
+        FOVCircle.BackgroundTransparency = 1
+        FOVCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+        FOVCircle.Position = UDim2.new(0.5, 0, 0.5, 0)
+        FOVCircle.Size = UDim2.new(0, 0, 0, 0)
+        FOVCircle.Visible = false
+        FOVCircle.ZIndex = 0
+        local corner = Instance.new("UICorner", FOVCircle)
+        corner.CornerRadius = UDim.new(1, 0)
+        FOVCircleOutline.Parent = FOVCircle
+        FOVCircleOutline.Color = Color3.fromRGB(255, 255, 255)
+        FOVCircleOutline.Thickness = 1.5
+        FOVCircleOutline.Transparency = 0.6
+        FOVCircleOutline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    end
+
+    -- CORE LOGIC
+    local function IsVisible(targetPart)
+        if not Config.WallCheck then return true end
+        local origin = Camera.CFrame.Position
+        local direction = targetPart.Position - origin
+        RayParams.FilterDescendantsInstances = {LocalPlayer.Character, Camera}
+        local result = Workspace:Raycast(origin, direction, RayParams)
+        if result then
+            if result.Instance:IsDescendantOf(targetPart.Parent) then return true end
+            return false 
+        end
+        return true
+    end
+
+    local function CreateESP(player)
+        if player == LocalPlayer then return end
+        local highlight = Instance.new("Highlight", ScreenGui)
+        highlight.FillTransparency = 0.6
+        highlight.OutlineTransparency = 0
+        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        local billboard = Instance.new("BillboardGui", ScreenGui)
+        billboard.Size = UDim2.new(0, 200, 0, 50)
+        billboard.StudsOffset = Vector3.new(0, 3.5, 0)
+        billboard.AlwaysOnTop = true
+        local textLabel = Instance.new("TextLabel", billboard)
+        textLabel.Size = UDim2.new(1, 0, 1, 0)
+        textLabel.BackgroundTransparency = 1
+        textLabel.Font = Enum.Font.GothamBold
+        textLabel.TextSize = 12
+        textLabel.TextColor3 = Color3.new(1,1,1)
+        textLabel.TextStrokeTransparency = 0
+        local line = Instance.new("Frame", ScreenGui)
+        line.BorderSizePixel = 0
+        line.AnchorPoint = Vector2.new(0.5, 0.5)
+        line.Visible = false
+        ActiveESP[player] = {Highlight = highlight, Billboard = billboard, Text = textLabel, Line = line}
+    end
+
+    local function RemoveESP(player)
+        if ActiveESP[player] then
+            if ActiveESP[player].Highlight then ActiveESP[player].Highlight:Destroy() end
+            if ActiveESP[player].Billboard then ActiveESP[player].Billboard:Destroy() end
+            if ActiveESP[player].Line then ActiveESP[player].Line:Destroy() end
+            ActiveESP[player] = nil
+        end
+    end
+
+    RunService.RenderStepped:Connect(function()
+        if Config.Aimbot then
+            FOVCircle.Visible = true
+            local size = Config.AimbotFOV * 2
+            FOVCircle.Size = UDim2.new(0, size, 0, size)
+        else
+            FOVCircle.Visible = false
+        end
+
+        local closestPlayer = nil
+        local minDist = Config.AimbotFOV
+        local mouse = UserInputService:GetMouseLocation()
+
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player == LocalPlayer then continue end
+            local esp = ActiveESP[player]
+            local char = player.Character
+            if not char or not char:FindFirstChild("HumanoidRootPart") or not char:FindFirstChild("Humanoid") or char.Humanoid.Health <= 0 then
+                if esp then
+                    esp.Highlight.Adornee = nil
+                    esp.Billboard.Adornee = nil
+                    esp.Line.Visible = false
+                end
+                continue
+            end
+            if not esp then CreateESP(player) esp = ActiveESP[player] end
+            local isTeam = Config.TeamCheck and (player.Team == LocalPlayer.Team)
+            
+            if Config.Enabled and Config.Box and not isTeam then
+                esp.Highlight.Adornee = char
+                esp.Highlight.FillColor = Config.ThemeColor
+                esp.Highlight.OutlineColor = Config.ThemeColor
+                esp.Highlight.Enabled = true
+            else
+                esp.Highlight.Enabled = false
+            end
+
+            if Config.Enabled and Config.Names and not isTeam then
+                esp.Billboard.Adornee = char.Head
+                esp.Billboard.Enabled = true
+                esp.Text.TextColor3 = Config.ThemeColor
+                local dist = math.floor((LocalPlayer.Character.HumanoidRootPart.Position - char.HumanoidRootPart.Position).Magnitude)
+                local hp = math.floor(char.Humanoid.Health)
+                esp.Text.Text = player.Name .. " ["..dist.."m]\n" .. (Config.Health and hp.." HP" or "")
+            else
+                esp.Billboard.Enabled = false
+            end
+
+            local hrpPos, onScreen = Camera:WorldToViewportPoint(char.HumanoidRootPart.Position)
+            if Config.Enabled and Config.Tracers and onScreen and not isTeam then
+                local origin = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y)
+                local target = Vector2.new(hrpPos.X, hrpPos.Y)
+                local center = (origin + target) / 2
+                local distance = (origin - target).Magnitude
+                local angle = math.atan2(target.Y - origin.Y, target.X - origin.X)
+                esp.Line.Size = UDim2.new(0, distance, 0, 1.5) 
+                esp.Line.Position = UDim2.new(0, center.X, 0, center.Y)
+                esp.Line.Rotation = math.deg(angle)
+                esp.Line.BackgroundColor3 = Config.ThemeColor
+                esp.Line.Visible = true
+            else
+                esp.Line.Visible = false
+            end
+
+            if Config.Aimbot and not isTeam and onScreen then
+                local headPos, headVisible = Camera:WorldToViewportPoint(char.Head.Position)
+                if headVisible then
+                    local distToMouse = (Vector2.new(mouse.X, mouse.Y) - Vector2.new(headPos.X, headPos.Y)).Magnitude
+                    if distToMouse < minDist then
+                        if IsVisible(char.Head) then
+                            minDist = distToMouse
+                            closestPlayer = player
+                        end
+                    end
+                end
+            end
+        end
+
+        if IsAiming and closestPlayer and closestPlayer.Character and closestPlayer.Character:FindFirstChild("Head") then
+            local targetHead = closestPlayer.Character.Head
+            local currentCF = Camera.CFrame
+            local targetCF = CFrame.new(currentCF.Position, targetHead.Position)
+            Camera.CFrame = currentCF:Lerp(targetCF, Config.AimbotSmoothness)
+        end
+    end)
+
+    CreateUI()
+    CreateFOVCircle()
+    Players.PlayerRemoving:Connect(RemoveESP)
+end
+
+-- CHECK IF KEY IS VALID
+local function CheckAndLoad()
+    -- Create Folder if not exists
+    if not isfolder(FolderName) then makefolder(FolderName) end
+    
+    local path = FolderName .. "/" .. KeyFileName
+    local valid = false
+    
+    if isfile(path) then
+        local content = readfile(path)
+        local data = HttpService:JSONDecode(content)
+        if data.Key == CorrectKey and (os.time() - data.Time) < KeyDuration then
+            valid = true
+        end
+    end
+
+    if valid then
+        LoadMainScript()
+    else
+        -- SHOW KEY UI
+        local KeyScreen = Instance.new("ScreenGui")
+        KeyScreen.Name = "UzuKeySystemUI"
+        KeyScreen.Parent = GetSafeParent()
+        
+        local Frame = Instance.new("Frame", KeyScreen)
+        Frame.Size = UDim2.new(0, 300, 0, 200)
+        Frame.Position = UDim2.new(0.5, -150, 0.5, -100)
+        Frame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+        Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 10)
+        Instance.new("UIStroke", Frame).Color = Color3.fromRGB(80,80,90)
+        
+        local Title = Instance.new("TextLabel", Frame)
+        Title.Text = "UZU SECURITY"
+        Title.Font = Enum.Font.GothamBold
+        Title.TextSize = 18
+        Title.TextColor3 = Color3.fromRGB(255,255,255)
+        Title.Size = UDim2.new(1,0,0,40)
+        Title.BackgroundTransparency = 1
+        
+        local Input = Instance.new("TextBox", Frame)
+        Input.Size = UDim2.new(0.8, 0, 0, 40)
+        Input.Position = UDim2.new(0.1, 0, 0.35, 0)
+        Input.BackgroundColor3 = Color3.fromRGB(30,30,35)
+        Input.TextColor3 = Color3.fromRGB(255,255,255)
+        Input.PlaceholderText = "Enter Key (aimbot1)..."
+        Input.Font = Enum.Font.Gotham
+        Input.TextSize = 14
+        Instance.new("UICorner", Input).CornerRadius = UDim.new(0, 8)
+        
+        local Btn = Instance.new("TextButton", Frame)
+        Btn.Size = UDim2.new(0.8, 0, 0, 40)
+        Btn.Position = UDim2.new(0.1, 0, 0.65, 0)
+        Btn.BackgroundColor3 = Color3.fromRGB(100, 100, 255)
+        Btn.TextColor3 = Color3.fromRGB(255,255,255)
+        Btn.Font = Enum.Font.GothamBold
+        Btn.Text = "SUBMIT"
+        Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 8)
+        
+        Btn.Activated:Connect(function()
+            if Input.Text == CorrectKey then
+                -- SAVE KEY
+                local saveData = {
+                    Key = CorrectKey,
+                    Time = os.time()
+                }
+                writefile(path, HttpService:JSONEncode(saveData))
+                KeyScreen:Destroy()
+                LoadMainScript()
+            else
+                Input.Text = "INVALID KEY"
+                wait(1)
+                Input.Text = ""
+            end
+        end)
+    end
+end
+
+-- RUN CHECK
+CheckAndLoad()
